@@ -1,0 +1,31 @@
+services:
+  darkstore-replen-feats:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-18713}:8000"
+    environment:
+      REPLEN_DB_PATH: /app/var/darkstore_feats.db
+      REPLEN_PORT: "8000"
+      REPLEN_CONFIG_DIR: /app/configs
+      REPLEN_EXPORT_DIR: /app/exports
+    volumes:
+      - replen_wal_data:/app/var
+      - replen_audit_exports:/app/exports
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).read()",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  replen_wal_data:
+  replen_audit_exports:

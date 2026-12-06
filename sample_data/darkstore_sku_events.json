@@ -1,0 +1,155 @@
+{
+  "decision_ts": "2026-12-05T10:00:00Z",
+  "window_start": "2026-12-05T09:00:00Z",
+  "window_end": "2026-12-05T10:00:00Z",
+  "heartbeats": [
+    {
+      "darkstore_id": "DS-SH-PD-01",
+      "city_region": "east-shanghai",
+      "last_heartbeat_ts": "2026-12-05T09:59:10Z",
+      "stream_status": "healthy"
+    },
+    {
+      "darkstore_id": "DS-SH-XH-03",
+      "city_region": "east-shanghai",
+      "last_heartbeat_ts": "2026-12-05T09:58:45Z",
+      "stream_status": "healthy"
+    },
+    {
+      "darkstore_id": "DS-BJ-CY-04",
+      "city_region": "north-beijing",
+      "last_heartbeat_ts": "2026-12-05T09:42:00Z",
+      "stream_status": "silent"
+    },
+    {
+      "darkstore_id": "DS-SZ-NS-02",
+      "city_region": "south-shenzhen",
+      "last_heartbeat_ts": "2026-12-05T09:59:30Z",
+      "stream_status": "healthy"
+    }
+  ],
+  "events": [
+    {
+      "event_id": "EV-1001",
+      "darkstore_id": "DS-SH-PD-01",
+      "city_region": "east-shanghai",
+      "sku_id": "SKU-LEAF-901",
+      "sku_category": "leafy_veg",
+      "temp_zone": "chilled",
+      "event_ts": "2026-12-05T09:00:00Z",
+      "schema_version": "v1",
+      "metrics": {
+        "qty_sold_1h": 18.0,
+        "on_hand": 42.0,
+        "waste_ratio": 0.042,
+        "shelf_life_h": 16.5,
+        "unit_price_fen": 100450.0
+      }
+    },
+    {
+      "event_id": "EV-1002",
+      "darkstore_id": "DS-SH-PD-01",
+      "city_region": "east-shanghai",
+      "sku_id": "SKU-LEAF-901",
+      "sku_category": "leafy_veg",
+      "temp_zone": "chilled",
+      "event_ts": "2026-12-05T09:35:00Z",
+      "schema_version": "v2",
+      "metrics": {
+        "rolling_unit_velocity": 22.0,
+        "avail_stock": 31.0,
+        "shrink_rate": 0.051,
+        "ttl_hours": 15.0,
+        "tag_price_cents": 100452.0
+      }
+    },
+    {
+      "event_id": "EV-1003",
+      "darkstore_id": "DS-SH-XH-03",
+      "city_region": "east-shanghai",
+      "sku_id": "SKU-MILK-302",
+      "sku_category": "dairy_fresh",
+      "temp_zone": "chilled",
+      "event_ts": "2026-12-05T09:20:00Z",
+      "schema_version": "v3",
+      "metrics": {
+        "net_velocity_units_hr": 14.5,
+        "sellable_stock_qty": 60.0,
+        "spoilage_loss_rate": 0.018,
+        "remaining_shelf_hours": 44.0,
+        "price_cents_offset": 102180.0
+      }
+    },
+    {
+      "event_id": "EV-1004",
+      "darkstore_id": "DS-SZ-NS-02",
+      "city_region": "south-shenzhen",
+      "sku_id": "SKU-DUMPLING-705",
+      "sku_category": "frozen_dimsum",
+      "temp_zone": "frozen",
+      "event_ts": "2026-12-05T09:48:00Z",
+      "schema_version": "v3",
+      "metrics": {
+        "net_velocity_units_hr": 9.2,
+        "sellable_stock_qty": 88.0,
+        "spoilage_loss_rate": 0.004,
+        "remaining_shelf_hours": 110.0,
+        "price_cents_offset": 103690.0
+      }
+    },
+    {
+      "event_id": "EV-1005",
+      "darkstore_id": "DS-SH-PD-01",
+      "city_region": "east-shanghai",
+      "sku_id": "SKU-AVOCADO-411",
+      "sku_category": "tropical_fruit",
+      "temp_zone": "ambient",
+      "event_ts": "2026-12-05T09:50:00Z",
+      "schema_version": "v2",
+      "metrics": {
+        "rolling_unit_velocity": 6.4,
+        "avail_stock": 25.0,
+        "shrink_rate": 0.036,
+        "ttl_hours": 54.0,
+        "tag_price_cents": 101290.0
+      }
+    }
+  ],
+  "targets": [
+    {
+      "darkstore_id": "DS-SH-PD-01",
+      "city_region": "east-shanghai",
+      "sku_id": "SKU-LEAF-901",
+      "sku_category": "leafy_veg",
+      "temp_zone": "chilled"
+    },
+    {
+      "darkstore_id": "DS-SH-XH-03",
+      "city_region": "east-shanghai",
+      "sku_id": "SKU-MILK-302",
+      "sku_category": "dairy_fresh",
+      "temp_zone": "chilled"
+    },
+    {
+      "darkstore_id": "DS-BJ-CY-04",
+      "city_region": "north-beijing",
+      "sku_id": "SKU-SALMON-512",
+      "sku_category": "seafood_chilled",
+      "temp_zone": "chilled"
+    },
+    {
+      "darkstore_id": "DS-SZ-NS-02",
+      "city_region": "south-shenzhen",
+      "sku_id": "SKU-DUMPLING-705",
+      "sku_category": "frozen_dimsum",
+      "temp_zone": "frozen"
+    },
+    {
+      "darkstore_id": "DS-SH-PD-01",
+      "city_region": "east-shanghai",
+      "sku_id": "SKU-AVOCADO-411",
+      "sku_category": "tropical_fruit",
+      "temp_zone": "ambient"
+    }
+  ]
+}

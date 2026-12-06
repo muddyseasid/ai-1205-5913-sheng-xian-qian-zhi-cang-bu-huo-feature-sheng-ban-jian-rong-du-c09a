@@ -1,0 +1,95 @@
+{
+  "decision_ts": "2026-12-05T10:00:00Z",
+  "window_start": "2026-12-05T09:00:00Z",
+  "window_end": "2026-12-05T10:00:00Z",
+  "heartbeats": [
+    {
+      "darkstore_id": "DS-BJ-CY-04",
+      "city_region": "north-beijing",
+      "last_heartbeat_ts": "2026-12-05T09:20:00Z",
+      "stream_status": "silent"
+    },
+    {
+      "darkstore_id": "DS-HZ-XH-09",
+      "city_region": "east-hangzhou",
+      "last_heartbeat_ts": "2026-12-05T09:59:45Z",
+      "stream_status": "healthy"
+    }
+  ],
+  "events": [
+    {
+      "event_id": "EV-DIRTY-01",
+      "darkstore_id": "DS-HZ-XH-09",
+      "city_region": "east-hangzhou",
+      "sku_id": "SKU-CHERRY-208",
+      "sku_category": "berry_chilled",
+      "temp_zone": "chilled",
+      "event_ts": "2026-12-05T10:00:00Z",
+      "schema_version": "v3",
+      "metrics": {
+        "net_velocity_units_hr": 99.0,
+        "sellable_stock_qty": 5.0,
+        "spoilage_loss_rate": 0.28,
+        "remaining_shelf_hours": 4.0,
+        "price_cents_offset": 105900.0
+      }
+    },
+    {
+      "event_id": "EV-DIRTY-02",
+      "darkstore_id": "DS-HZ-XH-09",
+      "city_region": "east-hangzhou",
+      "sku_id": "SKU-CHERRY-208",
+      "sku_category": "berry_chilled",
+      "temp_zone": "chilled",
+      "event_ts": "2026-12-05T10:15:00Z",
+      "schema_version": "v3",
+      "metrics": {
+        "net_velocity_units_hr": 140.0,
+        "sellable_stock_qty": 0.0,
+        "spoilage_loss_rate": 0.41,
+        "remaining_shelf_hours": 2.0,
+        "price_cents_offset": 105900.0
+      }
+    },
+    {
+      "event_id": "EV-DIRTY-03",
+      "darkstore_id": "DS-HZ-XH-09",
+      "city_region": "east-hangzhou",
+      "sku_id": "SKU-CONST-001",
+      "sku_category": "dairy_fresh",
+      "temp_zone": "chilled",
+      "event_ts": "2026-12-05T09:30:00Z",
+      "schema_version": "v1",
+      "metrics": {
+        "qty_sold_1h": 10.0,
+        "on_hand": 20.0,
+        "waste_ratio": 0.02,
+        "shelf_life_h": 36.0,
+        "unit_price_fen": 100000.0
+      }
+    }
+  ],
+  "targets": [
+    {
+      "darkstore_id": "DS-BJ-CY-04",
+      "city_region": "north-beijing",
+      "sku_id": "SKU-SALMON-512",
+      "sku_category": "seafood_chilled",
+      "temp_zone": "chilled"
+    },
+    {
+      "darkstore_id": "DS-HZ-XH-09",
+      "city_region": "east-hangzhou",
+      "sku_id": "SKU-CHERRY-208",
+      "sku_category": "berry_chilled",
+      "temp_zone": "chilled"
+    },
+    {
+      "darkstore_id": "DS-HZ-XH-09",
+      "city_region": "east-hangzhou",
+      "sku_id": "SKU-CONST-001",
+      "sku_category": "dairy_fresh",
+      "temp_zone": "chilled"
+    }
+  ]
+}

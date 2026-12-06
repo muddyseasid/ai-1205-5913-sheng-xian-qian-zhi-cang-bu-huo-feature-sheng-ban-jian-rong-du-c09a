@@ -1,0 +1,54 @@
+{
+  "default_contract_version": "v3",
+  "window_seconds": 3600,
+  "welford_variance_eps": 1e-6,
+  "zscore_clip_limit": 4.5,
+  "temp_zones": ["chilled", "frozen", "ambient"],
+  "canonical_features": [
+    "net_velocity_units_hr",
+    "sellable_stock_qty",
+    "spoilage_loss_rate",
+    "remaining_shelf_hours",
+    "price_cents_offset"
+  ],
+  "bin_definitions": {
+    "v1": {
+      "velocity_edges": [0.0, 4.0, 12.0, 30.0],
+      "spoilage_edges": [0.0, 0.03, 0.08, 0.20],
+      "shelf_hours_edges": [0.0, 8.0, 24.0, 72.0]
+    },
+    "v2": {
+      "velocity_edges": [0.0, 3.0, 10.0, 24.0, 50.0],
+      "spoilage_edges": [0.0, 0.02, 0.06, 0.14, 0.30],
+      "shelf_hours_edges": [0.0, 6.0, 18.0, 48.0, 96.0]
+    },
+    "v3": {
+      "velocity_edges": [0.0, 2.5, 8.0, 20.0, 45.0, 90.0],
+      "spoilage_edges": [0.0, 0.015, 0.045, 0.10, 0.22, 0.45],
+      "shelf_hours_edges": [0.0, 4.0, 12.0, 30.0, 60.0, 120.0]
+    }
+  },
+  "column_aliases": {
+    "v1": {
+      "qty_sold_1h": "net_velocity_units_hr",
+      "on_hand": "sellable_stock_qty",
+      "waste_ratio": "spoilage_loss_rate",
+      "shelf_life_h": "remaining_shelf_hours",
+      "unit_price_fen": "price_cents_offset"
+    },
+    "v2": {
+      "rolling_unit_velocity": "net_velocity_units_hr",
+      "avail_stock": "sellable_stock_qty",
+      "shrink_rate": "spoilage_loss_rate",
+      "ttl_hours": "remaining_shelf_hours",
+      "tag_price_cents": "price_cents_offset"
+    },
+    "v3": {
+      "net_velocity_units_hr": "net_velocity_units_hr",
+      "sellable_stock_qty": "sellable_stock_qty",
+      "spoilage_loss_rate": "spoilage_loss_rate",
+      "remaining_shelf_hours": "remaining_shelf_hours",
+      "price_cents_offset": "price_cents_offset"
+    }
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "prior_snapshot_id": "PRIOR-20261205-01",
+  "city_region_temp_category": [
+    {
+      "city_region": "east-shanghai",
+      "temp_zone": "chilled",
+      "sku_category": "leafy_veg",
+      "net_velocity_units_hr": 16.0,
+      "sellable_stock_qty": 36.0,
+      "spoilage_loss_rate": 0.048,
+      "remaining_shelf_hours": 14.0,
+      "price_cents_offset": 100450.0,
+      "sample_stores": 28
+    },
+    {
+      "city_region": "north-beijing",
+      "temp_zone": "chilled",
+      "sku_category": "seafood_chilled",
+      "net_velocity_units_hr": 7.5,
+      "sellable_stock_qty": 19.0,
+      "spoilage_loss_rate": 0.029,
+      "remaining_shelf_hours": 22.0,
+      "price_cents_offset": 106800.0,
+      "sample_stores": 19
+    },
+    {
+      "city_region": "south-shenzhen",
+      "temp_zone": "frozen",
+      "sku_category": "frozen_dimsum",
+      "net_velocity_units_hr": 10.4,
+      "sellable_stock_qty": 75.0,
+      "spoilage_loss_rate": 0.005,
+      "remaining_shelf_hours": 98.0,
+      "price_cents_offset": 103500.0,
+      "sample_stores": 22
+    }
+  ],
+  "city_region_temp": [
+    {
+      "city_region": "north-beijing",
+      "temp_zone": "chilled",
+      "net_velocity_units_hr": 11.2,
+      "sellable_stock_qty": 34.0,
+      "spoilage_loss_rate": 0.032,
+      "remaining_shelf_hours": 26.0,
+      "price_cents_offset": 101800.0,
+      "sample_stores": 35
+    },
+    {
+      "city_region": "east-shanghai",
+      "temp_zone": "ambient",
+      "net_velocity_units_hr": 5.8,
+      "sellable_stock_qty": 40.0,
+      "spoilage_loss_rate": 0.025,
+      "remaining_shelf_hours": 64.0,
+      "price_cents_offset": 101200.0,
+      "sample_stores": 41
+    }
+  ],
+  "global_temp": [
+    {
+      "temp_zone": "chilled",
+      "net_velocity_units_hr": 12.0,
+      "sellable_stock_qty": 32.0,
+      "spoilage_loss_rate": 0.035,
+      "remaining_shelf_hours": 24.0,
+      "price_cents_offset": 101500.0,
+      "sample_stores": 180
+    },
+    {
+      "temp_zone": "frozen",
+      "net_velocity_units_hr": 8.0,
+      "sellable_stock_qty": 65.0,
+      "spoilage_loss_rate": 0.006,
+      "remaining_shelf_hours": 96.0,
+      "price_cents_offset": 103000.0,
+      "sample_stores": 145
+    },
+    {
+      "temp_zone": "ambient",
+      "net_velocity_units_hr": 5.0,
+      "sellable_stock_qty": 45.0,
+      "spoilage_loss_rate": 0.020,
+      "remaining_shelf_hours": 72.0,
+      "price_cents_offset": 101000.0,
+      "sample_stores": 210
+    }
+  ]
+}

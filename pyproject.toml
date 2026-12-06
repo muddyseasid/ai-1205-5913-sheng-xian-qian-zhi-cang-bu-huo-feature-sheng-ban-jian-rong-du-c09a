@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "darkstore-replen-feats"
+version = "0.1.0"
+description = "Fresh darkstore replenishment feature contract bridging, Welford online scaling, and outage regional baseline fallback"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]

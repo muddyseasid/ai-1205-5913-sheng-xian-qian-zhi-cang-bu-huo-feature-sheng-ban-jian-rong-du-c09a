@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+var/
+exports/
+*.db
+*.db-wal
+*.db-shm
+.git/
+tests/__pycache__/

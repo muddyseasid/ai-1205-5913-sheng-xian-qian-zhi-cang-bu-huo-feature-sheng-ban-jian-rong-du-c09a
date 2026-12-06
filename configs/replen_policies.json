@@ -1,0 +1,20 @@
+{
+  "heartbeat_max_silence_sec": 180,
+  "outage_fallback_order": [
+    "city_region_temp_zone_category",
+    "city_region_temp_zone",
+    "global_temp_zone"
+  ],
+  "degradation_codes": {
+    "OK": "LIVE_STREAM",
+    "HEARTBEAT_SILENT": "DEGR_HEARTBEAT_SILENT",
+    "EMPTY_STREAM": "DEGR_EMPTY_STREAM",
+    "PARTIAL_IMPUTE": "DEGR_PARTIAL_IMPUTE",
+    "CONTRACT_STALE": "DEGR_CONTRACT_STALE",
+    "FUTURE_LEAK_DROPPED": "DEGR_FUTURE_LEAK_DROPPED"
+  },
+  "strict_pit_cutoff": true,
+  "allow_overlapping_contract_windows": false,
+  "audit_export_max_records": 500,
+  "max_fallback_ratio_alert": 0.35
+}
