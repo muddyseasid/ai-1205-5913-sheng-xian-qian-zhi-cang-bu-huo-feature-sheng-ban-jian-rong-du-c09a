@@ -93,6 +93,7 @@ class AssembledFeatureFrame:
     config_hash: str
     rows: tuple[AssembledFeatureRow, ...]
     pit_summary: PitCutoffViolationSummary
+    contract_fingerprint: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize assembled frame for audit, CLI, and HTTP responses."""
@@ -101,6 +102,7 @@ class AssembledFeatureFrame:
             "decision_ts": self.decision_ts,
             "contract_version": self.contract_version,
             "config_hash": self.config_hash,
+            "contract_fingerprint": self.contract_fingerprint,
             "total_rows": len(self.rows),
             "fallback_rows": sum(1 for r in self.rows if r.used_fallback),
             "pit_summary": {

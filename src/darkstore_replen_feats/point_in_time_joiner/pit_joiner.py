@@ -5,7 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Sequence
 
-from darkstore_replen_feats.binning_schema_bridge.contracts import CANONICAL_COLUMNS
+from darkstore_replen_feats.binning_schema_bridge.contracts import (
+    CANONICAL_COLUMNS,
+    ContractBindingSnapshot,
+)
 from darkstore_replen_feats.binning_schema_bridge.service import BinningSchemaBridgeService
 from darkstore_replen_feats.outage_baseline_fallback.service import OutageBaselineFallbackService
 from darkstore_replen_feats.point_in_time_joiner.contracts import (
@@ -63,17 +66,25 @@ def assemble_isolated_target_row(
     bridge_service: BinningSchemaBridgeService,
     welford_service: WelfordScalerService,
     fallback_service: OutageBaselineFallbackService,
+    snapshot: ContractBindingSnapshot | None = None,
 ) -> AssembledFeatureRow:
-    """Assemble one SKU-store row purely from its own pre-cutoff history (batch-invariant)."""
+    """Assemble one SKU-store row purely from its own pre-cutoff history (batch-invariant).
+
+    When an ``snapshot`` is supplied every bin index and the row's config_hash/contract
+    version are taken from that single immutable contract, never re-read mid-row. This
+    is what guarantees one batch cannot mix two contracts when a swap lands concurrently.
+    """
     past_events, future_events = filter_events_before_cutoff(entity_events, decision_ts)
-    active_hash = bridge_service.active_config_hash
-    contract_ver = bridge_service.active_snapshot.schema_version
+    bound_snapshot = snapshot if snapshot is not None else bridge_service.active_snapshot
+    active_hash = bound_snapshot.config_hash
+    contract_ver = bound_snapshot.schema_version
 
     bridged_rows = [
         bridge_service.bridge_metrics(
             raw_metrics=ev.metrics,
             source_version=ev.schema_version,
             expected_config_hash=active_hash,
+            snapshot=bound_snapshot,
         )
         for ev in past_events
     ]
@@ -98,6 +109,7 @@ def assemble_isolated_target_row(
         observed_metrics=observed_summary,
         heartbeat=heartbeat,
         use_cache=False,
+        config_hash_override=active_hash,
     )
 
     if fallback_decision.used_fallback:
@@ -110,6 +122,7 @@ def assemble_isolated_target_row(
     bin_indices = bridge_service.bin_canonical_vector(
         canonical_metrics=final_metrics,
         expected_config_hash=active_hash,
+        snapshot=bound_snapshot,
     )
     codes = list(fallback_decision.degradation_codes)
     if future_events and DEGR_FUTURE_LEAK_DROPPED not in codes:

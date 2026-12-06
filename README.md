@@ -14,11 +14,12 @@
 - `point_in_time_joiner`：严格截止时刻 `event_ts < decision_ts` 特征连接，保证 `batch=1` 与 `batch=N` 单行特征字节级一致。
 - `replen_contract_store`：SQLite WAL CAS 乐观锁契约升级/回退、生效区间重叠拦截及跨模块 `config_hash` 广播。
 - `replen_frame_audit`：补货特征帧血缘台账、兜底占比告警与原子 JSON 快照导出。
+- `replen_backfill`：按 `decision_ts` 解析生效期契约并进行历史补算，排期（未生效）契约不进入在线分箱，输出契约指纹与在线/补算逐行分箱、紧迫度先后对账。
 
 ## 快速运行
 
 ```bash
-# 运行全部 48 项单元与端到端测试
+# 运行全部 64 项单元与端到端测试
 PYTHONPATH=src python3 -m unittest discover -s tests -p "test_*.py" -v
 
 # 运行 CLI 演示与降级断流场景
@@ -34,9 +35,12 @@ PYTHONPATH=src REPLEN_DB_PATH=/tmp/darkstore_feats.db python3 -m darkstore_reple
 - `GET /healthz`：返回 SQLite WAL 状态、当前修订号与活跃 `config_hash`。
 - `GET /routes`：返回全部已注册接口清单。
 - `POST /api/v1/replen/features/assemble`：执行完整特征流解析、升版桥接、Welford 规约、断流兜底、PIT 连接与审计入账。
-- `POST /api/v1/replen/contract/upgrade`：乐观锁升级特征契约并广播新 `config_hash`。
+- `POST /api/v1/replen/features/backfill`：按 `reference_time` 解析生效期契约重算历史帧并可与在线分箱/紧迫度先后对账（`reconcile_online`）。请求体支持 `payload`、`reference_time`、`contract_id`、`historical_contract`。
+- `POST /api/v1/replen/contract/upgrade`：乐观锁升级特征契约并广播新 `config_hash`；`activate_now=false` 时按排期落库且不广播。
 - `POST /api/v1/replen/contract/rollback`：乐观锁回退至历史契约版本并广播恢复 `config_hash`。
+- `GET /api/v1/replen/contract/history`：返回全部契约版本（含 `scheduled` 排期版本）及生效窗口。
 - `GET /api/v1/replen/audit/recent`：查询近期特征帧血缘与兜底比例台账。
+- `GET /api/v1/replen/audit/by-fingerprint?fingerprint=...`：按契约指纹检索补算/在线审计，核对该契约下的分箱与紧迫度。
 
 ## 容器启动
 

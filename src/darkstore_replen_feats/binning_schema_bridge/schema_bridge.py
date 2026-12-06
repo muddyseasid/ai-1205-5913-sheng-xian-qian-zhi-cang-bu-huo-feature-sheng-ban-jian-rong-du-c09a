@@ -67,12 +67,24 @@ def build_snapshot_from_config(
         raise ValueError(f"Unsupported contract schema version: {schema_version}")
 
     bin_defs = (config_dict or {}).get("bin_definitions", {})
-    ver_bins = bin_defs.get(ver, DEFAULT_BIN_EDGES[ver])
+    defaults_for_ver = DEFAULT_BIN_EDGES[ver]
+    ver_bins = bin_defs.get(ver, defaults_for_ver)
+    # Bin definitions may be partial (e.g. only velocity edges supplied at upgrade time):
+    # fill any omitted edge set from the schema-version defaults so every snapshot is complete.
+    resolved_bins = {
+        "velocity_edges": ver_bins.get("velocity_edges", defaults_for_ver["velocity_edges"]),
+        "spoilage_edges": ver_bins.get("spoilage_edges", defaults_for_ver["spoilage_edges"]),
+        "shelf_hours_edges": ver_bins.get(
+            "shelf_hours_edges", defaults_for_ver["shelf_hours_edges"]
+        ),
+    }
     aliases = (config_dict or {}).get("column_aliases", DEFAULT_ALIASES)
+    if aliases is DEFAULT_ALIASES:
+        aliases = {k: dict(v) for k, v in DEFAULT_ALIASES.items()}
 
-    vel_edges = tuple(float(x) for x in ver_bins["velocity_edges"])
-    spoil_edges = tuple(float(x) for x in ver_bins["spoilage_edges"])
-    shelf_edges = tuple(float(x) for x in ver_bins["shelf_hours_edges"])
+    vel_edges = tuple(float(x) for x in resolved_bins["velocity_edges"])
+    spoil_edges = tuple(float(x) for x in resolved_bins["spoilage_edges"])
+    shelf_edges = tuple(float(x) for x in resolved_bins["shelf_hours_edges"])
 
     computed_hash = ContractBindingSnapshot.compute_hash(
         schema_version=ver,
@@ -96,6 +108,27 @@ def build_snapshot_from_config(
 def assign_monotonic_bin(value: float, spec: MonotonicBinSpec) -> int:
     """Assign value to a deterministic 0..N monotonic bin index via bisect_right."""
     return bisect_right(spec.edges, value)
+
+
+def assign_bins_for_snapshot(
+    canonical_metrics: Mapping[str, float],
+    snapshot: ContractBindingSnapshot,
+) -> dict[str, int]:
+    """Compute the three canonical bin indices from one immutable contract snapshot."""
+    return {
+        "velocity_bin": assign_monotonic_bin(
+            float(canonical_metrics.get("net_velocity_units_hr", 0.0)),
+            snapshot.velocity_bins,
+        ),
+        "spoilage_bin": assign_monotonic_bin(
+            float(canonical_metrics.get("spoilage_loss_rate", 0.0)),
+            snapshot.spoilage_bins,
+        ),
+        "shelf_hours_bin": assign_monotonic_bin(
+            float(canonical_metrics.get("remaining_shelf_hours", 0.0)),
+            snapshot.shelf_hours_bins,
+        ),
+    }
 
 
 def translate_and_bin_metrics(
@@ -122,20 +155,7 @@ def translate_and_bin_metrics(
                 renamed.append(f"{col_name}->{target_col}")
 
     missing = tuple(col for col in CANONICAL_COLUMNS if col not in canonical)
-    bin_indices = {
-        "velocity_bin": assign_monotonic_bin(
-            canonical.get("net_velocity_units_hr", 0.0),
-            snapshot.velocity_bins,
-        ),
-        "spoilage_bin": assign_monotonic_bin(
-            canonical.get("spoilage_loss_rate", 0.0),
-            snapshot.spoilage_bins,
-        ),
-        "shelf_hours_bin": assign_monotonic_bin(
-            canonical.get("remaining_shelf_hours", 0.0),
-            snapshot.shelf_hours_bins,
-        ),
-    }
+    bin_indices = assign_bins_for_snapshot(canonical, snapshot)
 
     return BridgedMetricRow(
         source_version=src_ver,

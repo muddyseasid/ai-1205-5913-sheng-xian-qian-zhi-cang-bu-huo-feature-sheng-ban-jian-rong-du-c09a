@@ -27,7 +27,19 @@
 
 ## 3. SQLite WAL 持久化表结构
 
-- `contract_revision_gate`：单行乐观锁门控表（`gate_id = 1`, `current_revision`, `active_contract_id`, `active_config_hash`）。
-- `replen_contract_versions`：契约版本主表（`contract_id`, `schema_version`, `revision`, `effective_from`, `effective_to`, `config_hash`, `payload_json`, `status`）。
-- `replen_contract_events`：契约升版/回退操作审计流水表。
-- `replen_frame_audit_ledger`：特征帧血缘与兜底占比审计台账表（`frame_id`, `decision_ts`, `config_hash`, `total_rows`, `fallback_rows`, `fallback_ratio`, `degradation_counts_json`, `lineage_json`）。
+- `contract_revision_gate`：单行乐观锁门控表（`gate_id = 1`, `current_revision`, `active_contract_id`, `active_config_hash`）。排期（`scheduled`）契约只推进 `current_revision`，不改写 `active_contract_id` / `active_config_hash`。
+- `replen_contract_versions`：契约版本主表（`contract_id`, `schema_version`, `revision`, `effective_from`, `effective_to`, `config_hash`, `payload_json`, `status`）；`status ∈ {active, scheduled, superseded, rolled_back}`。
+- `replen_contract_events`：契约升版/回退/排期操作审计流水表（`action ∈ {upgrade, schedule, rollback}`）。
+- `replen_frame_audit_ledger`：特征帧血缘与兜底占比审计台账表（`frame_id`, `decision_ts`, `config_hash`, `total_rows`, `fallback_rows`, `fallback_ratio`, `degradation_counts_json`, `lineage_json`）。`lineage_json` 内嵌 `contract_fingerprint` 与逐行 `row_signatures[*].bin_indices / replen_urgency_score`，供按契约指纹核对补算与在线分箱/紧迫度。
+
+## 4. 补算与对账输出 (`replen_backfill`)
+
+| 字段 | 所在结构 | 说明 |
+| --- | --- | --- |
+| `contract_fingerprint` | `frame` / `audit` | 契约指纹（schema+三组分箱边界+紧迫度公式），不依赖别名/生效窗口 |
+| `resolution.contract_id` / `matched_window` / `fallback_reason` | `BackfillResult.resolution` | 按 `decision_ts` 解析的生效期契约及退化原因 |
+| `verification.verified` / `mismatches` | `BackfillResult.verification` | 由快照独立重算分箱/紧迫度并与帧结果比对 |
+| `online_bins` / `backfill_bins` / `bins_changed` | `RowReconciliation` | 逐行在线与补算分箱差异 |
+| `urgency_delta` / `urgency_rank_online` / `urgency_rank_backfill` / `urgency_rank_shifted` | `RowReconciliation` | 逐行紧迫度与补货先后（排名）变化 |
+| `replenishment_order_online` / `replenishment_order_backfill` / `order_shifted` | `ReconciliationReport` | 整帧补货先后顺序对比 |
+

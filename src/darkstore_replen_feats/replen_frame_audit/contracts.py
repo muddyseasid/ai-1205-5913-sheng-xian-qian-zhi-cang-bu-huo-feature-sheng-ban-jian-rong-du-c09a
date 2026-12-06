@@ -21,6 +21,7 @@ class FrameAuditRecord:
     degradation_counts: dict[str, int]
     lineage_summary: dict[str, Any]
     created_at: str
+    contract_fingerprint: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize audit record into JSON-compatible dict."""
@@ -29,6 +30,7 @@ class FrameAuditRecord:
             "decision_ts": self.decision_ts,
             "contract_version": self.contract_version,
             "config_hash": self.config_hash,
+            "contract_fingerprint": self.contract_fingerprint,
             "total_rows": self.total_rows,
             "fallback_rows": self.fallback_rows,
             "fallback_ratio": round(self.fallback_ratio, 6),

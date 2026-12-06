@@ -73,9 +73,16 @@ class OutageBaselineFallbackService:
         heartbeat: DarkstoreHeartbeat | None,
         observed_config_hash: str | None = None,
         use_cache: bool = False,
+        config_hash_override: str | None = None,
     ) -> FallbackDecision:
-        """Resolve live or regional-fallback metrics for a single darkstore-SKU target."""
-        cache_key = (target.darkstore_id, target.sku_id, self._active_config_hash)
+        """Resolve live or regional-fallback metrics for a single darkstore-SKU target.
+
+        ``config_hash_override`` lets a caller that has pinned a specific contract snapshot
+        (e.g. a historical backfill) stamp the decision with that snapshot's hash instead of
+        the service's current one, so the row and its fallback stay on one contract.
+        """
+        effective_hash = config_hash_override or self._active_config_hash
+        cache_key = (target.darkstore_id, target.sku_id, effective_hash)
         if use_cache and cache_key in self._decision_cache:
             return self._decision_cache[cache_key]
 
@@ -85,7 +92,7 @@ class OutageBaselineFallbackService:
             heartbeat=heartbeat,
             prior_index=self._prior_index,
             max_silence_sec=self.max_silence_sec,
-            active_config_hash=self._active_config_hash,
+            active_config_hash=effective_hash,
             observed_config_hash=observed_config_hash,
         )
         if use_cache:

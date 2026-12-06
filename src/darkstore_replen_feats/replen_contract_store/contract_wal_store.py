@@ -54,6 +54,11 @@ def _row_to_contract(row: sqlite3.Row) -> ReplenContractVersion:
     )
 
 
+def row_to_contract_version(row: sqlite3.Row) -> ReplenContractVersion:
+    """Public alias to materialise a ReplenContractVersion from a ledger row."""
+    return _row_to_contract(row)
+
+
 def publish_contract_cas(
     db: ReplenWalDatabase,
     req: ContractPublishRequest,
@@ -118,15 +123,17 @@ def publish_contract_cas(
                 )
 
         new_rev = current_rev + 1
-        conn.execute(
-            "UPDATE replen_contract_versions SET status = 'superseded' WHERE status = 'active'"
-        )
+        target_status = "active" if req.activate_now else "scheduled"
+        if req.activate_now:
+            conn.execute(
+                "UPDATE replen_contract_versions SET status = 'superseded' WHERE status = 'active'"
+            )
         conn.execute(
             """
             INSERT INTO replen_contract_versions (
                 contract_id, schema_version, revision, effective_from, effective_to,
                 config_hash, payload_json, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 req.contract_id,
@@ -136,24 +143,45 @@ def publish_contract_cas(
                 req.effective_to,
                 config_hash,
                 payload_json,
+                target_status,
                 now_ts,
             ),
         )
-        conn.execute(
-            """
-            UPDATE contract_revision_gate
-            SET current_revision = ?, active_contract_id = ?, active_config_hash = ?, updated_at = ?
-            WHERE gate_id = 1 AND current_revision = ?
-            """,
-            (new_rev, req.contract_id, config_hash, now_ts, current_rev),
-        )
+        if req.activate_now:
+            conn.execute(
+                """
+                UPDATE contract_revision_gate
+                SET current_revision = ?, active_contract_id = ?, active_config_hash = ?, updated_at = ?
+                WHERE gate_id = 1 AND current_revision = ?
+                """,
+                (new_rev, req.contract_id, config_hash, now_ts, current_rev),
+            )
+        else:
+            # Scheduling a future version must not leak its bins into online traffic:
+            # only the revision counter advances, the active contract binding is untouched.
+            conn.execute(
+                """
+                UPDATE contract_revision_gate
+                SET current_revision = ?, updated_at = ?
+                WHERE gate_id = 1 AND current_revision = ?
+                """,
+                (new_rev, now_ts, current_rev),
+            )
         conn.execute(
             """
             INSERT INTO replen_contract_events (
                 action, contract_id, from_revision, to_revision, config_hash, operator, recorded_at
-            ) VALUES ('upgrade', ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (req.contract_id, current_rev, new_rev, config_hash, req.operator, now_ts),
+            (
+                "upgrade" if req.activate_now else "schedule",
+                req.contract_id,
+                current_rev,
+                new_rev,
+                config_hash,
+                req.operator,
+                now_ts,
+            ),
         )
         row = conn.execute(
             "SELECT * FROM replen_contract_versions WHERE contract_id = ?",

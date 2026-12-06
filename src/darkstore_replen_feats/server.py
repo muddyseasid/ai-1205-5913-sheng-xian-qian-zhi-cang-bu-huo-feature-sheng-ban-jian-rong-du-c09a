@@ -18,6 +18,12 @@ from darkstore_replen_feats.core.replen_wal_db import (
 )
 from darkstore_replen_feats.outage_baseline_fallback.service import OutageBaselineFallbackService
 from darkstore_replen_feats.point_in_time_joiner.service import PointInTimeJoinerService
+from darkstore_replen_feats.replen_backfill.service import (
+    ContractResolutionError,
+    HistoricalBackfillService,
+    HistoricalContractSpec,
+    reconcile_frames,
+)
 from darkstore_replen_feats.replen_contract_store.contracts import (
     ContractOverlapError,
     ContractPublishRequest,
@@ -92,6 +98,12 @@ class ReplenPipelineRuntime:
             welford_service=self.welford_service,
             fallback_service=self.fallback_service,
         )
+        self.backfill_service = HistoricalBackfillService(
+            ingest_service=self.ingest_service,
+            pit_service=self.pit_joiner,
+            contract_store=self.contract_store,
+            bridge_service=self.bridge_service,
+        )
 
     def assemble_features(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         """Execute ingest -> bridge -> Welford -> fallback -> PIT join -> audit."""
@@ -115,19 +127,60 @@ class ReplenPipelineRuntime:
             },
         }
 
-    def upgrade_contract(self, payload: Mapping[str, Any]) -> dict[str, Any]:
-        """Upgrade active contract via WAL CAS and broadcast config_hash."""
-        req = ContractPublishRequest(
-            contract_id=str(payload["contract_id"]),
-            schema_version=str(payload["schema_version"]),
-            effective_from=str(payload["effective_from"]),
-            effective_to=str(payload["effective_to"]),
-            velocity_edges=tuple(float(x) for x in payload["velocity_edges"]),
-            spoilage_edges=tuple(float(x) for x in payload["spoilage_edges"]),
-            shelf_hours_edges=tuple(float(x) for x in payload["shelf_hours_edges"]),
-            expected_revision=int(payload["expected_revision"]),
-            operator=str(payload.get("operator", "api")),
+    def backfill_features(
+        self,
+        payload: Mapping[str, Any],
+        *,
+        reference_time: str | None = None,
+        historical_contract: Mapping[str, Any] | None = None,
+        contract_id: str | None = None,
+        reconcile_online: bool = False,
+    ) -> dict[str, Any]:
+        """Historical re-scoring of a payload under the contract effective at reference_time.
+
+        Optionally reconciles the backfilled frame against the live/online frame assembled
+        from the same payload, exposing bin and replenishment-urgency-order differences.
+        The backfilled audit record is persisted so the original replenishment audit can
+        retrieve it by frame_id / contract_fingerprint.
+        """
+        hist_spec = None
+        if historical_contract is not None:
+            hist_spec = HistoricalContractSpec(
+                schema_version=str(historical_contract.get("schema_version", "v3")),
+                velocity_edges=tuple(float(x) for x in historical_contract["velocity_edges"]),
+                spoilage_edges=tuple(float(x) for x in historical_contract["spoilage_edges"]),
+                shelf_hours_edges=tuple(
+                    float(x) for x in historical_contract["shelf_hours_edges"]
+                ),
+                config_hash=str(historical_contract.get("config_hash", "")),
+            )
+        result = self.backfill_service.backfill(
+            payload,
+            reference_time=reference_time,
+            historical_contract=hist_spec,
+            contract_id=contract_id,
         )
+        backfill_audit = self.audit_service.record_frame(
+            result.frame, expected_config_hash=result.frame.config_hash
+        )
+        response: dict[str, Any] = {
+            "backfill": result.to_dict(),
+            "audit": backfill_audit.to_dict(),
+        }
+        if reconcile_online:
+            online_summary = self.ingest_service.ingest_payload(payload)
+            online_frame = self.pit_joiner.assemble_frame(
+                ingest_summary=online_summary,
+                decision_ts_str=result.reference_time,
+            )
+            report = reconcile_frames(online_frame, result.frame)
+            response["online_frame"] = online_frame.to_dict()
+            response["reconciliation"] = report.to_dict()
+        return response
+
+    def upgrade_contract(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Upgrade (or schedule) a contract via WAL CAS and broadcast config_hash when active."""
+        req = ContractPublishRequest.from_dict(payload, default_operator="api")
         transition = self.contract_store.upgrade_contract(req)
         return transition.to_dict()
 
@@ -163,6 +216,21 @@ ROUTE_MANIFEST: list[dict[str, str]] = [
         "method": "GET",
         "path": "/api/v1/replen/audit/recent",
         "summary": "Query recent frame lineage and fallback ratio audit records",
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/replen/features/backfill",
+        "summary": "Re-score history under the contract effective at a decision time and reconcile online",
+    },
+    {
+        "method": "GET",
+        "path": "/api/v1/replen/contract/history",
+        "summary": "List every persisted contract version (active, scheduled, superseded)",
+    },
+    {
+        "method": "GET",
+        "path": "/api/v1/replen/audit/by-fingerprint",
+        "summary": "Query frame audit records scored under a specific contract fingerprint",
     },
 ]
 
@@ -228,6 +296,41 @@ def make_handler(runtime: ReplenPipelineRuntime) -> type[BaseHTTPRequestHandler]
                 )
                 return
 
+            if parsed.path == "/api/v1/replen/contract/history":
+                versions = runtime.contract_store.list_contract_history()
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "revision": runtime.contract_store.current_state()[1],
+                        "active_config_hash": runtime.bridge_service.active_config_hash,
+                        "versions": versions,
+                    },
+                )
+                return
+
+            if parsed.path == "/api/v1/replen/audit/by-fingerprint":
+                qs = parse_qs(parsed.query)
+                fingerprint = qs.get("fingerprint", [""])[0].strip()
+                if not fingerprint:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "fingerprint query parameter is required"},
+                    )
+                    return
+                limit = int(qs.get("limit", ["200"])[0])
+                records = runtime.audit_service.list_by_contract_fingerprint(
+                    fingerprint, limit=limit
+                )
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "contract_fingerprint": fingerprint,
+                        "record_count": len(records),
+                        "records": [r.to_dict() for r in records],
+                    },
+                )
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown path: {parsed.path}"})
 
         def do_POST(self) -> None:
@@ -243,11 +346,30 @@ def make_handler(runtime: ReplenPipelineRuntime) -> type[BaseHTTPRequestHandler]
                 if parsed.path == "/api/v1/replen/contract/rollback":
                     self._send_json(HTTPStatus.OK, runtime.rollback_contract(body))
                     return
+                if parsed.path == "/api/v1/replen/features/backfill":
+                    reference_time = body.pop("reference_time", None)
+                    historical = body.pop("historical_contract", None)
+                    contract_id = body.pop("contract_id", None)
+                    reconcile_online = bool(body.pop("reconcile_online", True))
+                    payload = body.pop("payload", body)
+                    self._send_json(
+                        HTTPStatus.OK,
+                        runtime.backfill_features(
+                            payload,
+                            reference_time=reference_time,
+                            historical_contract=historical,
+                            contract_id=contract_id,
+                            reconcile_online=reconcile_online,
+                        ),
+                    )
+                    return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown path: {parsed.path}"})
             except OptimisticRevisionConflict as exc:
                 self._send_json(HTTPStatus.CONFLICT, {"error": str(exc), "code": "REVISION_CONFLICT"})
             except ContractOverlapError as exc:
                 self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": str(exc), "code": "CONTRACT_OVERLAP"})
+            except ContractResolutionError as exc:
+                self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": str(exc), "code": "CONTRACT_UNRESOLVED"})
             except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 

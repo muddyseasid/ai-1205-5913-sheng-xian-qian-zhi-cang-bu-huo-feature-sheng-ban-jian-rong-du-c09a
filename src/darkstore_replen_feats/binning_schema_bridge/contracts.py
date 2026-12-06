@@ -15,6 +15,9 @@ CANONICAL_COLUMNS: tuple[str, ...] = (
     "remaining_shelf_hours",
     "price_cents_offset",
 )
+# Version tag for the deterministic replenishment urgency formula. Bumped whenever
+# the urgency arithmetic changes so historical scores can be reproduced/verified.
+URGENCY_FORMULA_VERSION = "replen-urgency-v1"
 
 
 class ContractBindingError(RuntimeError):
@@ -53,6 +56,15 @@ class ContractBindingSnapshot:
     shelf_hours_bins: MonotonicBinSpec
     aliases_by_version: Mapping[str, Mapping[str, str]]
 
+    def contract_fingerprint(self) -> str:
+        """Fingerprint the bin edges + urgency formula that decide bins and urgency."""
+        return compute_contract_fingerprint(
+            schema_version=self.schema_version,
+            velocity_edges=self.velocity_bins.edges,
+            spoilage_edges=self.spoilage_bins.edges,
+            shelf_hours_edges=self.shelf_hours_bins.edges,
+        )
+
     @classmethod
     def compute_hash(
         cls,
@@ -88,3 +100,32 @@ class BridgedMetricRow:
     bin_indices: dict[str, int]
     renamed_fields: tuple[str, ...]
     missing_fields: tuple[str, ...]
+
+
+def compute_contract_fingerprint(
+    schema_version: str,
+    velocity_edges: tuple[float, ...],
+    spoilage_edges: tuple[float, ...],
+    shelf_hours_edges: tuple[float, ...],
+    *,
+    urgency_formula_version: str = URGENCY_FORMULA_VERSION,
+) -> str:
+    """Deterministic 16-char fingerprint over the scoring contract.
+
+    Covers schema version, the three bin-edge sets and the urgency formula version.
+    The fingerprint is deliberately *alias- and window-independent*: it identifies the
+    exact inputs that decide a row's bin indices and replenishment urgency, so a
+    backfilled historical frame and a live frame can be compared/verified by fingerprint.
+    Two contracts with identical edges but different effective windows therefore share a
+    fingerprint (their binning + urgency behaviour is identical), which is the intended
+    equivalence for reconciliation.
+    """
+    payload: dict[str, object] = {
+        "schema_version": schema_version.strip().lower(),
+        "velocity_edges": [float(x) for x in velocity_edges],
+        "spoilage_edges": [float(x) for x in spoilage_edges],
+        "shelf_hours_edges": [float(x) for x in shelf_hours_edges],
+        "urgency_formula_version": urgency_formula_version,
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:16]

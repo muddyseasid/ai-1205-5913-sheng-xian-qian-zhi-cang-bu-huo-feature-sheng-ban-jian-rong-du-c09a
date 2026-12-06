@@ -60,6 +60,34 @@ class ContractPublishRequest:
     shelf_hours_edges: tuple[float, ...]
     expected_revision: int
     operator: str = "system"
+    activate_now: bool = True
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any], *, default_operator: str = "api") -> "ContractPublishRequest":
+        """Build a request from a JSON/CLI dict, coercing numeric lists and bools."""
+        return cls(
+            contract_id=str(payload["contract_id"]),
+            schema_version=str(payload.get("schema_version", "v3")),
+            effective_from=str(payload["effective_from"]),
+            effective_to=str(payload["effective_to"]),
+            velocity_edges=tuple(float(x) for x in payload["velocity_edges"]),
+            spoilage_edges=tuple(float(x) for x in payload["spoilage_edges"]),
+            shelf_hours_edges=tuple(float(x) for x in payload["shelf_hours_edges"]),
+            expected_revision=int(payload["expected_revision"]),
+            operator=str(payload.get("operator", default_operator)),
+            activate_now=_coerce_bool(payload.get("activate_now", True)),
+        )
+
+
+def _coerce_bool(value: Any) -> bool:
+    """Coerce JSON/CLI truthy values (bool, 0/1, 'true'/'false') into a bool."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
 
 
 @dataclass(frozen=True)

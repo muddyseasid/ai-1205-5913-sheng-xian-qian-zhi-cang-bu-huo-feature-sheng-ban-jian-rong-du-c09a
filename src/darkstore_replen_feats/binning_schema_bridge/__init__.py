@@ -3,12 +3,17 @@
 from darkstore_replen_feats.binning_schema_bridge.contracts import (
     CANONICAL_COLUMNS,
     SUPPORTED_VERSIONS,
+    URGENCY_FORMULA_VERSION,
     BridgedMetricRow,
     ContractBindingError,
     ContractBindingSnapshot,
     MonotonicBinSpec,
+    compute_contract_fingerprint,
 )
-from darkstore_replen_feats.binning_schema_bridge.service import BinningSchemaBridgeService
+from darkstore_replen_feats.binning_schema_bridge.service import (
+    BinningSchemaBridgeService,
+    build_snapshot_for_contract,
+)
 
 __all__ = [
     "BinningSchemaBridgeService",
@@ -18,4 +23,7 @@ __all__ = [
     "ContractBindingSnapshot",
     "MonotonicBinSpec",
     "SUPPORTED_VERSIONS",
+    "URGENCY_FORMULA_VERSION",
+    "build_snapshot_for_contract",
+    "compute_contract_fingerprint",
 ]

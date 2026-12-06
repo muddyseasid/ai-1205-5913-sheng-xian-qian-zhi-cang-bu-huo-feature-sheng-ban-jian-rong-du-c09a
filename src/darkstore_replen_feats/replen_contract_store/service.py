@@ -4,13 +4,18 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from darkstore_replen_feats.binning_schema_bridge.service import BinningSchemaBridgeService
+from darkstore_replen_feats.binning_schema_bridge.service import (
+    BinningSchemaBridgeService,
+    build_snapshot_for_contract,
+)
+from darkstore_replen_feats.binning_schema_bridge.contracts import ContractBindingSnapshot
 from darkstore_replen_feats.core.replen_wal_db import ReplenWalDatabase
 from darkstore_replen_feats.outage_baseline_fallback.service import OutageBaselineFallbackService
 from darkstore_replen_feats.replen_contract_store.contract_wal_store import (
     fetch_active_contract,
     publish_contract_cas,
     rollback_contract_cas,
+    row_to_contract_version,
 )
 from darkstore_replen_feats.replen_contract_store.contracts import (
     ContractPublishRequest,
@@ -38,12 +43,8 @@ class ReplenContractStoreService:
     def _broadcast_contract(self, contract: ReplenContractVersion) -> tuple[str, ...]:
         targets: list[str] = []
         if self.bridge_service is not None:
-            self.bridge_service.apply_contract_binding(
-                schema_version=contract.schema_version,
-                config_hash=contract.config_hash,
-                velocity_edges=contract.velocity_edges,
-                spoilage_edges=contract.spoilage_edges,
-                shelf_hours_edges=contract.shelf_hours_edges,
+            self.bridge_service.bind_contract_snapshot(
+                self.snapshot_for_contract(contract)
             )
             targets.append("binning_schema_bridge")
         if self.fallback_service is not None:
@@ -89,11 +90,20 @@ class ReplenContractStoreService:
         self,
         req: ContractPublishRequest,
     ) -> ContractTransitionResult:
-        """Publish and activate a new contract version and broadcast config_hash."""
+        """Publish and activate a new contract version and broadcast config_hash.
+
+        When ``req.activate_now`` is False the version is stored as ``scheduled`` (for a
+        future effective window) and *no* downstream module is re-bound: online binning
+        deliberately keeps the pre-existing contract until the scheduled version is
+        activated, so a not-yet-effective contract can never change live bins.
+        """
         contract, prev_rev, new_rev = publish_contract_cas(self.db, req)
-        targets = self._broadcast_contract(contract)
+        if req.activate_now:
+            targets = self._broadcast_contract(contract)
+        else:
+            targets = ()
         return ContractTransitionResult(
-            action="upgrade",
+            action="upgrade" if req.activate_now else "schedule",
             active_contract=contract,
             previous_revision=prev_rev,
             new_revision=new_rev,
@@ -134,3 +144,43 @@ class ReplenContractStoreService:
                 """
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def list_contract_versions(
+        self,
+        include_statuses: tuple[str, ...] | None = None,
+    ) -> list[ReplenContractVersion]:
+        """Return full contract version records (not just summaries), filtered by status.
+
+        Backfill uses this to reconstruct the exact bin edges of every historical contract
+        even after it has been superseded or rolled back.
+        """
+        sql = (
+            "SELECT * FROM replen_contract_versions"
+            + (
+                " WHERE status IN ({})".format(",".join("?" for _ in include_statuses))
+                if include_statuses
+                else ""
+            )
+            + " ORDER BY revision ASC"
+        )
+        params: tuple[Any, ...] = tuple(include_statuses) if include_statuses else ()
+        with self.db.read_conn() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [row_to_contract_version(row) for row in rows]
+
+    def snapshot_for_contract(
+        self,
+        contract: ReplenContractVersion,
+    ) -> ContractBindingSnapshot:
+        """Build the immutable binning snapshot implied by a stored contract version."""
+        aliases = None
+        if self.bridge_service is not None:
+            aliases = self.bridge_service.defaults_config.get("column_aliases")
+        return build_snapshot_for_contract(
+            schema_version=contract.schema_version,
+            config_hash=contract.config_hash,
+            velocity_edges=contract.velocity_edges,
+            spoilage_edges=contract.spoilage_edges,
+            shelf_hours_edges=contract.shelf_hours_edges,
+            aliases=aliases,
+        )

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from typing import Mapping, Sequence
 
+from darkstore_replen_feats.binning_schema_bridge.contracts import ContractBindingSnapshot
 from darkstore_replen_feats.binning_schema_bridge.service import BinningSchemaBridgeService
 from darkstore_replen_feats.outage_baseline_fallback.service import OutageBaselineFallbackService
 from darkstore_replen_feats.point_in_time_joiner.contracts import (
@@ -48,7 +49,49 @@ class PointInTimeJoinerService:
         explicit_events: Sequence[SkuVelocityEvent] | None = None,
         explicit_targets: Sequence[ReplenTargetSpec] | None = None,
     ) -> AssembledFeatureFrame:
-        """Assemble a full replenishment feature frame strictly up to decision_ts."""
+        """Assemble a full replenishment feature frame strictly up to decision_ts.
+
+        The whole batch runs under one pinned contract snapshot, so concurrent version
+        switches cannot leak into a half-assembled frame.
+        """
+        with self.bridge_service.pinned_snapshot() as snapshot:
+            return self._assemble_frame(
+                ingest_summary=ingest_summary,
+                decision_ts_str=decision_ts_str,
+                snapshot=snapshot,
+                explicit_events=explicit_events,
+                explicit_targets=explicit_targets,
+            )
+
+    def assemble_frame_with_snapshot(
+        self,
+        ingest_summary: IngestBatchSummary,
+        decision_ts_str: str,
+        snapshot: ContractBindingSnapshot,
+        explicit_events: Sequence[SkuVelocityEvent] | None = None,
+        explicit_targets: Sequence[ReplenTargetSpec] | None = None,
+    ) -> AssembledFeatureFrame:
+        """Assemble a frame under an explicitly supplied contract snapshot.
+
+        Used by historical backfill: every row, bin index, urgency score and the frame
+        fingerprint derive from ``snapshot`` only, irrespective of the live bridge state.
+        """
+        return self._assemble_frame(
+            ingest_summary=ingest_summary,
+            decision_ts_str=decision_ts_str,
+            snapshot=snapshot,
+            explicit_events=explicit_events,
+            explicit_targets=explicit_targets,
+        )
+
+    def _assemble_frame(
+        self,
+        ingest_summary: IngestBatchSummary,
+        decision_ts_str: str,
+        snapshot: ContractBindingSnapshot,
+        explicit_events: Sequence[SkuVelocityEvent] | None,
+        explicit_targets: Sequence[ReplenTargetSpec] | None,
+    ) -> AssembledFeatureFrame:
         decision_dt = parse_utc_timestamp(decision_ts_str)
         candidate_events = (
             list(explicit_events)
@@ -75,11 +118,12 @@ class PointInTimeJoinerService:
                 bridge_service=self.bridge_service,
                 welford_service=self.welford_service,
                 fallback_service=self.fallback_service,
+                snapshot=snapshot,
             )
             rows.append(row)
 
-        active_hash = self.bridge_service.active_config_hash
-        contract_ver = self.bridge_service.active_snapshot.schema_version
+        active_hash = snapshot.config_hash
+        contract_ver = snapshot.schema_version
         frame_seed = f"{decision_dt.isoformat()}|{active_hash}|{len(rows)}|{','.join(r.sku_id for r in rows)}"
         frame_id = "FRM-" + hashlib.sha256(frame_seed.encode("utf-8")).hexdigest()[:12].upper()
 
@@ -97,6 +141,7 @@ class PointInTimeJoinerService:
             config_hash=active_hash,
             rows=tuple(rows),
             pit_summary=pit_summary,
+            contract_fingerprint=snapshot.contract_fingerprint(),
         )
 
     def assemble_single_target(
@@ -107,14 +152,16 @@ class PointInTimeJoinerService:
         heartbeats: Mapping[str, object] | None = None,
     ) -> AssembledFeatureRow:
         """Assemble a single darkstore-SKU row independently for batch=1 invariance checks."""
-        decision_dt = parse_utc_timestamp(decision_ts_str)
-        hb = (heartbeats or {}).get(target.darkstore_id)
-        return assemble_isolated_target_row(
-            target=target,
-            entity_events=entity_events,
-            decision_ts=decision_dt,
-            heartbeat=hb,  # type: ignore[arg-type]
-            bridge_service=self.bridge_service,
-            welford_service=self.welford_service,
-            fallback_service=self.fallback_service,
-        )
+        with self.bridge_service.pinned_snapshot() as snapshot:
+            decision_dt = parse_utc_timestamp(decision_ts_str)
+            hb = (heartbeats or {}).get(target.darkstore_id)
+            return assemble_isolated_target_row(
+                target=target,
+                entity_events=entity_events,
+                decision_ts=decision_dt,
+                heartbeat=hb,  # type: ignore[arg-type]
+                bridge_service=self.bridge_service,
+                welford_service=self.welford_service,
+                fallback_service=self.fallback_service,
+                snapshot=snapshot,
+            )

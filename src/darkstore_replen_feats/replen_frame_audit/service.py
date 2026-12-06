@@ -14,6 +14,7 @@ from darkstore_replen_feats.replen_frame_audit.contracts import (
 from darkstore_replen_feats.replen_frame_audit.frame_audit import (
     build_audit_record_from_frame,
     persist_audit_record,
+    query_audit_records_by_fingerprint,
     query_recent_audit_records,
     write_audit_export_snapshot,
 )
@@ -53,11 +54,25 @@ class ReplenFrameAuditService:
             self._active_config_hash = config_hash
             self._observed_hash_history.append(config_hash)
 
-    def record_frame(self, frame: AssembledFeatureFrame) -> FrameAuditRecord:
-        """Build and persist an audit ledger entry for an assembled feature frame."""
+    def record_frame(
+        self,
+        frame: AssembledFeatureFrame,
+        expected_config_hash: str | None = None,
+    ) -> FrameAuditRecord:
+        """Build and persist an audit ledger entry for an assembled feature frame.
+
+        ``expected_config_hash`` lets a historical backfill record itself against the
+        contract it was scored under rather than the live active hash; the live assembly
+        path leaves it unset so drift against the active contract is still detected.
+        """
+        effective_expected = (
+            self._active_config_hash
+            if expected_config_hash is None
+            else expected_config_hash
+        )
         record = build_audit_record_from_frame(
             frame=frame,
-            expected_config_hash=self._active_config_hash,
+            expected_config_hash=effective_expected,
             max_fallback_ratio_alert=self.max_fallback_ratio_alert,
         )
         persist_audit_record(self.db, record)
@@ -66,6 +81,18 @@ class ReplenFrameAuditService:
     def list_recent(self, limit: int = 20) -> list[FrameAuditRecord]:
         """Query recent persisted frame audit records."""
         return query_recent_audit_records(self.db, limit=limit)
+
+    def list_by_contract_fingerprint(
+        self,
+        contract_fingerprint: str,
+        limit: int = 200,
+    ) -> list[FrameAuditRecord]:
+        """Query audit records scored under a specific contract fingerprint."""
+        if not contract_fingerprint:
+            raise ValueError("contract_fingerprint cannot be empty")
+        return query_audit_records_by_fingerprint(
+            self.db, contract_fingerprint, limit=limit
+        )
 
     def summarize_health(self, limit: int = 50) -> dict[str, Any]:
         """Compute aggregate fallback ratio and alert counts over recent frames."""

@@ -21,6 +21,7 @@
 | `point_in_time_joiner` | Point-in-Time 严格截止时刻连接与 `batch=1/N` 推理不变性 | 模块门面 `service.py` | `src/darkstore_replen_feats/point_in_time_joiner/contracts.py`, `src/darkstore_replen_feats/point_in_time_joiner/pit_joiner.py`, `src/darkstore_replen_feats/point_in_time_joiner/service.py` | `tests/test_point_in_time_joiner.py` |
 | `replen_contract_store` | SQLite WAL `BEGIN IMMEDIATE` CAS 升版/回退、区间排重与哈希广播 | 模块门面 `service.py` | `src/darkstore_replen_feats/replen_contract_store/contracts.py`, `src/darkstore_replen_feats/replen_contract_store/contract_wal_store.py`, `src/darkstore_replen_feats/replen_contract_store/service.py` | `tests/test_replen_contract_store.py` |
 | `replen_frame_audit` | 特征帧血缘台账、兜底占比告警与原子 JSON 快照导出 | 模块门面 `service.py` | `src/darkstore_replen_feats/replen_frame_audit/contracts.py`, `src/darkstore_replen_feats/replen_frame_audit/frame_audit.py`, `src/darkstore_replen_feats/replen_frame_audit/service.py` | `tests/test_replen_frame_audit.py` |
+| `replen_backfill` | 历史补算、生效期契约解析、排期契约不进在线、契约指纹对账 | 模块门面 `service.py` | `src/darkstore_replen_feats/replen_backfill/service.py` | `tests/test_replen_backfill.py` |
 
 ### 模块调用关系
 
@@ -30,6 +31,7 @@
 - 连接层：`M5 (point_in_time_joiner)` 通过 `contracts.py` 与 `service.py` 编排 `M1, M2, M3, M4`。
 - 审计层：`M7 (replen_frame_audit)` 仅依赖 `M5` 契约数据结构与 `core/replen_wal_db.py`。
 - 控制层：`M6 (replen_contract_store)` 通过 `service.py` 向 `M2, M4, M7` 广播契约 `config_hash`，全图无环（DAG）。
+- 补算层：`M8 (replen_backfill)` 依赖 `M1, M5, M6, M2` 契约结构，历史重算与在线核对，不反向被任何模块依赖。
 
 
 ## 3. 边界条件与可靠性设计
